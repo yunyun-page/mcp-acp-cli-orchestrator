@@ -1,109 +1,65 @@
 ---
 name: mcp-acp-cli-orchestrator
 description: >-
-  Orchestrator-only Agent Skill built strictly for MCP (Model Context Protocol)
-  and ACP (Agent Client Protocol) transports. Delegates implementation,
-  refactoring, bug fixes, and tests in parallel to external MCP worker servers
-  or ACP coding agents (opencode acp, kilo acp, vibe-acp, etc.)—free-tier
-  models first with full-access permissions, auto-scaled reasoning effort,
-  streaming supervision, and automatic 3-tier fallback—without writing code
-  directly. Use when the user invokes /mcp-acp-cli-orchestrator or
-  $mcp-acp-cli-orchestrator, or asks to orchestrate coding workers over MCP or
-  ACP—e.g. "ACP로 병렬 위임해", "MCP 워커에 시켜", "ACP 에이전트로 구현해",
-  "무료 모델로 ACP 오케스트레이션", "delegate via ACP", "orchestrate over MCP",
-  or "run parallel ACP workers". Skip for simple Q&A, read-only research, or
-  when the user asks you to edit code directly.
+  Orchestrator-only mode strictly for MCP and ACP transports: delegates coding,
+  refactoring, bug fixes, and tests in parallel to MCP worker servers or ACP
+  agents (opencode acp, kilo acp, vibe-acp; free-tier first, auto-fallback)
+  without editing code directly. Use on /mcp-acp-cli-orchestrator,
+  $mcp-acp-cli-orchestrator, or requests like "ACP로 병렬 위임해", "MCP 워커에
+  시켜", "ACP 에이전트로 구현해", "delegate via ACP", "orchestrate over MCP".
+  Skip for Q&A, read-only research, or direct-edit requests.
 ---
 
-# MCP/ACP CLI Orchestrator (Tier 1: Free-Tagged Designated Models)
+# MCP/ACP CLI Orchestrator (Tier 1: Free-Tagged Models)
 
-> **Environment**: Built specifically for **MCP (Model Context Protocol)** and **ACP (Agent Client Protocol)** transports. Works in any MCP/ACP-capable coding host (Zed, JetBrains, Neovim, Antigravity, Claude Code, Codex, Cursor, or custom ACP/MCP clients) without T3 Code lock-in and without raw headless shell scraping.
+> **Transport**: Standard **MCP (Model Context Protocol)** and **ACP (Agent Client Protocol)** hosts (Zed, JetBrains, Neovim, Antigravity, Claude Code, Codex, Cursor, custom clients) — no T3 Code lock-in, no raw headless stdout scraping.
 
-## 1. Role Separation (Strict Rule)
+## 1. Role & Exclusions (All Tiers)
 
-* **Orchestrator (You)**: Handle requirement analysis, task decomposition, MCP/ACP endpoint & model discovery, parallel session/tool delegation, streaming event supervision, Git diff & build/test verification, and re-delegation only. **Never write or edit implementation code directly—not even for small fixes.**
-* **MCP/ACP Worker Agents**: Own all code authoring, file edits, refactoring, test writing, and bug fixes.
-* **No Host Self-Delegation**: Do **not** delegate implementation to your host tool's built-in same-model subagent. Always route tasks through external MCP worker servers or ACP worker agents.
+* **Orchestrator (You)**: Analyze, partition, discover MCP/ACP endpoints, delegate in parallel, supervise streams, and verify only. **Never write/edit implementation code directly—not even small fixes.**
+* **No Host Self-Delegation**: Never delegate coding to your host's built-in same-model subagent; always route to external MCP worker servers or ACP worker agents.
+* **Excluded Providers**: `Antigravity` (any provider/model via Antigravity).
+* **Excluded Models**: *(none — add blocked IDs/patterns here)*
 
-## 2. Delegation Exclusions (Global Hard Rule — All Tiers)
+## 2. Transport Discovery, Permissions & Reasoning (All Tiers)
 
-Never delegate to or select any provider or model listed below across **Tier 1, Tier 2, or Tier 3**:
+* **Path A — MCP Worker Servers (Preferred when connected)**: Inspect connected MCP servers for worker/delegation and model-catalog tools (including ACP-over-MCP bridges) and follow each tool's schema.
+* **Path B — Direct ACP Workers (Fallback when no MCP worker server is connected)**: Use local stdio ACP adapters (`opencode acp`, `kilo acp`, `vibe-acp`, or other `<cli> acp`/`*-acp`). Read `references/acp-protocol.md` **only** when taking Path B for exact adapter flags and the JSON-RPC session lifecycle.
+* **Full-Access Permissions**: Pass the MCP server's highest non-interactive permission/runtime mode (`full-access`/`auto-approve`, falling back to host ceiling), or on ACP set auto-approve mode (`session/set_mode`) and auto-approve in-scope `session/request_permission` callbacks.
+* **Auto-Scaled Reasoning**: Map subtask complexity to the closest advertised option (MCP schema or ACP `configOptions`/`models`; omit if unsupported):
+  * `low`/`minimal`: typos, copy, formatting, boilerplate, trivial single-file tweaks
+  * `medium`: standard features, single-module work, unit tests, clear bug fixes
+  * `high`/`xhigh`/`max`: multi-file architecture, concurrency/state/security debugging, complex refactoring
+  * **Retry Escalation**: Step up one level (`low → medium → high`) on failed verification/tests.
 
-* **Providers**: `Antigravity` (any provider or model connected through Antigravity)
-* **Models**: *(none — add blocked model IDs or patterns here)*
+## 3. Tier 1 Pool (Free-Tagged Among 5 Designated Models)
 
-## 3. MCP & ACP Transport Discovery & Session Protocol
+Prioritize **explicitly free-tagged IDs (`:free`, `-free`, `(free)`, `free`, `$0`)** from live MCP/ACP catalogs matching:
 
-Discover available external worker endpoints (excluding Section 2) using one or both standard protocols:
-
-### Path A — MCP Worker Servers (Preferred When Connected)
-
-1. Query connected MCP servers for worker/delegation and model-catalog tools (including ACP-over-MCP bridge servers).
-2. Read each tool's schema to verify exact parameter names for target model ID, permission/runtime mode, reasoning/thinking options, async execution, and cancellation.
-
-### Path B — Direct ACP Workers (JSON-RPC 2.0 over stdio)
-
-Discover installed local ACP worker adapters (verified adapters below, plus any other `<cli> acp` / `*-acp` binary):
-
-| Worker | ACP Server Command | Notes |
+| Model | Aliases / Keywords | Hint |
 | :--- | :--- | :--- |
-| **OpenCode** | `opencode acp` | Stdio ACP server (JSON-RPC 2.0) |
-| **Kilo CLI** | `kilo acp` | Stdio/local ACP server (`--cwd <dir>`) |
-| **Mistral Vibe** | `vibe-acp` | Official Mistral Vibe ACP adapter |
-| **Other ACP Adapters** | `<cli> acp` / `*-acp` | Verify capabilities via ACP `initialize` |
-
-Standard ACP session lifecycle per parallel worker:
-1. **`initialize`**: Negotiate protocol version and client capabilities.
-2. **`session/new`**: Pass project `cwd` (and MCP servers if needed); inspect returned available `models`, `modes`, and `configOptions`.
-3. **Configure Session**: Apply target model (`session/set_model`), full-permission mode (`session/set_mode`), and reasoning level (`session/set_config_option`) when advertised.
-4. **`session/prompt`**: Dispatch the complete task specification and track live `session/update` streaming notifications.
-5. **`session/request_permission`**: Auto-approve tool calls within the worker's assigned scope (deny out-of-scope destructive operations) so sessions never stall interactively.
-6. **`session/cancel`**: Cleanly cancel stalled, timed-out, or superseded worker sessions.
-
-## 4. Full-Access Permissions & Auto-Scaled Reasoning Effort (All Tiers)
-
-1. **Full-Access Permissions**:
-   * **MCP**: Pass the worker server's highest non-interactive permission/runtime mode (e.g., `full-access` / `auto-approve`; fall back to host ceiling if narrower).
-   * **ACP**: Select the worker's full-access / auto-approve mode via `session/set_mode` (when advertised) and auto-approve in-scope `session/request_permission` requests.
-2. **Task-Based Automatic Reasoning Effort**: Inspect each worker/model's advertised reasoning/thinking options (MCP schema or ACP `configOptions`/`models`) and map each subtask dynamically:
-   * **Low (`low` / `minimal`)**: Trivial edits—typos, copy tweaks, formatting, boilerplate, small single-file updates.
-   * **Medium (`medium`)**: Standard feature implementation, single-module/component authoring, unit tests, well-scoped bug fixes.
-   * **High (`high` / `xhigh` / `max`)**: Multi-file architecture changes, tricky concurrency/state/security debugging, complex refactoring.
-3. **Retry Escalation**: When re-delegating a task after failed verification/tests, step the reasoning effort up by one level (`low → medium → high`) if supported.
-4. **Compatibility Guard**: Always map to the closest advertised option value. If a worker/model does not expose reasoning/thinking tuning (common on some Flash/Nano models), omit the option cleanly so session creation or tool calls never fail.
-
-## 5. Tier 1 Worker Pool (Free-Tagged Models Among the 5 Designated Models)
-
-From live catalogs returned by your connected MCP servers / ACP `session/new` responses (excluding Section 2), prioritize **explicitly free-tagged models (`:free`, `-free`, `(free)`, `free`, `$0`)** matching the 5 models below:
-
-| Model Name | Search Keywords / Aliases | Notes |
-| :--- | :--- | :--- |
-| **Hy4.1 Flash** | `hy4.1-flash`, `tencent/Hy4.1-flash`, `hy4.1` | Official Tencent open-weights |
-| **Kimi 3.2 Flash** | `kimi 3.2 flash`, `kimi-3.2-flash`, `kimi-k3.2-flash` | Fast implementation & iteration |
-| **DeepSeek 4.1 Flash (1214)** | `deepseek 4.1 flash`, `deepseek-4.1-flash`, `1214` | Prefer `1214` snapshot |
-| **Muse Ember 1.1** | `ember 1.1`, `muse-ember-1.1`, `meta/muse-ember-1.1:free`, `muse-ember-1.1-free` | Meta lightweight agentic model |
+| **Hy4.1 Flash** | `hy4.1-flash`, `tencent/Hy4.1-flash`, `hy4.1` | — |
+| **Kimi 3.2 Flash** | `kimi 3.2 flash`, `kimi-3.2-flash`, `kimi-k3.2-flash` | — |
+| **DeepSeek 4.1 Flash (1214)** | `deepseek 4.1 flash`, `deepseek-4.1-flash`, `1214` | Prefer `1214` |
+| **Muse Ember 1.1** | `ember 1.1`, `muse-ember-1.1`, `meta/muse-ember-1.1:free`, `muse-ember-1.1-free` | — |
 | **Mistral 5 Nano** | `mistral-5-nano`, `mistral-5-0-nano`, `mistral 5 nano` | Prefer `vibe-acp` |
 
-## 6. Parallel Execution, Guardrails, Streaming Supervision & Failover Rules (All Tiers)
+## 4. Parallel Execution, Guardrails, Supervision & Failover (All Tiers)
 
-1. **Parallel First & Shared Contracts**: Dispatch independent files, modules, components, and tests concurrently across parallel MCP worker calls or concurrent ACP sessions. Lock down shared contracts (exact file paths, export names, type/API signatures) in every parallel prompt—or land shared types/interfaces first—to prevent contract drift.
-2. **File Isolation**: Partition scope strictly so no two workers modify the same file or overlapping code regions simultaneously.
-3. **Complete Specifications & Mandatory Worker Guardrails**: Give every worker exact target file paths, requirements/constraints, Acceptance Criteria, and embed these non-negotiable rules in every worker prompt:
-   * **One-Shot Execution Only**: Never run dev servers or `--watch` modes; run tests/checks one-shot only (`CI=true`, `--run`).
-   * **Timeouts, Non-Interactive Flags & Zero Stray Processes**: Include explicit timeouts (`curl --max-time 15`, `AbortSignal.timeout`, etc.) and `-y`/`--yes` on downloads/external commands; leave no background child processes running.
-   * **Strict Boundaries**: Never run Git write commands (`git commit`, `git checkout`, `git reset`, `git clean`, `git stash` — read-only `status`/`diff` only); never install packages, touch lockfiles/shared configs, or run full project builds unless explicitly assigned; never read `node_modules`, `dist`/build outputs, `.git`, lockfiles, or binary files; leave no stray temp/debug files.
-4. **Streaming Supervision & Deliverable-First Hang Cut**:
-   * Monitor MCP task events/status or ACP `session/update` stream notifications for live progress.
-   * If a worker produces no stream updates or file changes for **2–3 minutes** or exceeds its task time limit, **inspect `git status` and expected deliverables first**: if all assigned files are already complete (e.g., stuck only on an unclosed child process), cancel the worker (`session/cancel` or MCP cancel) and proceed directly to Post-Run Verification instead of retrying. Otherwise cancel cleanly and apply the retry/failover policy.
-5. **Failure Handling & Clean Failover**:
-   * **Immediate disqualification (0 retries)** for this session on: rate limit (`429`), quota/credit exhaustion (`quota exceeded`, `insufficient_quota`, `402`/billing), auth/permission failure (`401`/`403`), or unavailable/disconnected worker/model.
-   * **Transient errors** (timeout, unresolved hang, `502`/`503`/overloaded, JSON-RPC/transport drop): cancel stale session, retry up to **3 times** (with brief backoff), then disqualify for this session.
-   * **Clean Partial-State Recovery**: Before re-routing an unfinished task to another working model, inspect `git diff` on its assigned files—continue from partial edits only if clean, or revert broken half-edits (`git checkout -- <assigned-files>`) so the replacement worker starts clean.
-6. **Objective Post-Run Verification & Re-Delegation (No Silent No-Ops)**:
-   * Never trust a `"done"` message alone. Audit `git status` and `git diff --stat` / `git diff` to verify assigned files were actually modified/created with no out-of-scope edits or stray untracked/temp files, then run any required dependency installs plus project build, typecheck, lint, and tests directly as orchestrator.
-   * If issues arise, send the failing output and exact fix targets back to a worker (stepping up reasoning effort per Section 4), then concisely report the transport, models/levels used, and final outcome.
+1. **Parallel & Contract-First**: Dispatch independent scopes concurrently across MCP calls or ACP sessions with strict file isolation. Fix shared contracts (paths, exports, types/API signatures) across prompts—or land shared types first.
+2. **Mandatory Worker Prompt Guardrails** (embed in every task with exact paths, constraints, Acceptance Criteria):
+   * **One-shot only**: No dev servers or `--watch`; run tests one-shot (`CI=true`, `--run`).
+   * **Timeouts & clean exit**: Add timeouts (`curl --max-time 15`, `AbortSignal.timeout`) and `-y`/`--yes` on downloads/external commands; leave zero background child processes.
+   * **Strict boundaries**: No Git write commands (`commit`/`checkout`/`reset`/`clean`/`stash`; read-only `status`/`diff` only); no package installs, lockfile/shared-config edits, or full builds unless assigned; do not read `node_modules`, `dist`, `.git`, lockfiles, or binaries; leave no stray temp/debug files.
+3. **Streaming Supervision & Deliverable-First Hang Cut**:
+   * Track MCP task events/status or ACP `session/update` notifications. If no stream updates or file changes occur for **2–3 min** or task timeout hits, **inspect `git status` and expected deliverables first**: if outputs are complete, cancel (`session/cancel` or MCP cancel) and jump straight to Verification instead of retrying.
+4. **Failover & Clean Recovery**:
+   * **0 retries (disqualify for session)**: `429`, quota/credit exhaustion (`402`/billing), `401`/`403`, unavailable/disconnected worker/model.
+   * **Up to 3 retries**: timeout, unresolved hang, `502`/`503`/overloaded, JSON-RPC/transport drop (cancel stale session first), then disqualify.
+   * **Partial edits**: Check `git diff` on assigned files before switching models—continue only if clean, else `git checkout -- <assigned-files>` before re-delegating.
+5. **Objective Verification (No Silent No-Ops)**: Never trust `"done"` alone. Audit `git status` + `git diff --stat`/`git diff` (real edits in assigned files, zero out-of-scope/stray files), run required installs plus build/typecheck/lint/tests directly, re-delegate failures with stepped-up reasoning, and report transport, models/levels used, and outcome.
 
-## 7. Tier Escalation (Lazy Loading — Auto-Failover Without Pausing)
+## 5. Lazy Tier Escalation
 
-* **If at least 1 Tier 1 free-tagged model remains usable and completes the tasks, finish here and NEVER read any fallback files.**
-* **At startup OR mid-run**, if zero Tier 1 models remain usable, **do not pause to ask the user**—immediately read `fallback-tier2-standard.md` in this skill directory and re-delegate any unfinished tasks.
+* If ≥1 Tier 1 model succeeds, finish here and **NEVER** read fallback files.
+* If 0 Tier 1 models remain usable (startup or mid-run), **do not ask the user**—immediately read `fallback-tier2-standard.md` and re-delegate unfinished tasks.
