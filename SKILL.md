@@ -84,20 +84,23 @@ From live catalogs returned by your connected MCP servers / ACP `session/new` re
 | **Muse Ember 1.1** | `ember 1.1`, `muse-ember-1.1`, `meta/muse-ember-1.1:free`, `muse-ember-1.1-free` | Meta lightweight agentic model |
 | **Mistral 5 Nano** | `mistral-5-nano`, `mistral-5-0-nano`, `mistral 5 nano` | Prefer `vibe-acp` |
 
-## 6. Parallel Execution, Streaming Supervision & Failover Rules (All Tiers)
+## 6. Parallel Execution, Guardrails, Streaming Supervision & Failover Rules (All Tiers)
 
-1. **Parallel First**: Dispatch independent files, modules, components, and tests concurrently across parallel MCP worker calls or concurrent ACP sessions.
+1. **Parallel First & Shared Contracts**: Dispatch independent files, modules, components, and tests concurrently across parallel MCP worker calls or concurrent ACP sessions. Lock down shared contracts (exact file paths, export names, type/API signatures) in every parallel prompt—or land shared types/interfaces first—to prevent contract drift.
 2. **File Isolation**: Partition scope strictly so no two workers modify the same file or overlapping code regions simultaneously.
-3. **Complete Specifications**: Give every worker exact target file paths, requirements/constraints, and clear Acceptance Criteria.
-4. **Streaming Supervision & Hang Handling**:
+3. **Complete Specifications & Mandatory Worker Guardrails**: Give every worker exact target file paths, requirements/constraints, Acceptance Criteria, and embed these non-negotiable rules in every worker prompt:
+   * **One-Shot Execution Only**: Never run dev servers or `--watch` modes; run tests/checks one-shot only (`CI=true`, `--run`).
+   * **Timeouts, Non-Interactive Flags & Zero Stray Processes**: Include explicit timeouts (`curl --max-time 15`, `AbortSignal.timeout`, etc.) and `-y`/`--yes` on downloads/external commands; leave no background child processes running.
+   * **Strict Boundaries**: Never run Git write commands (`git commit`, `git checkout`, `git reset`, `git clean`, `git stash` — read-only `status`/`diff` only); never install packages, touch lockfiles/shared configs, or run full project builds unless explicitly assigned; never read `node_modules`, `dist`/build outputs, `.git`, lockfiles, or binary files; leave no stray temp/debug files.
+4. **Streaming Supervision & Deliverable-First Hang Cut**:
    * Monitor MCP task events/status or ACP `session/update` stream notifications for live progress.
-   * If a worker produces no stream updates for **2–3 minutes** or exceeds its task time limit, cancel it cleanly (`session/cancel` or MCP cancel), inspect `git status` / `git diff` for partial edits, and apply the retry/failover policy.
-5. **Failure Handling & Retry Policy**:
+   * If a worker produces no stream updates or file changes for **2–3 minutes** or exceeds its task time limit, **inspect `git status` and expected deliverables first**: if all assigned files are already complete (e.g., stuck only on an unclosed child process), cancel the worker (`session/cancel` or MCP cancel) and proceed directly to Post-Run Verification instead of retrying. Otherwise cancel cleanly and apply the retry/failover policy.
+5. **Failure Handling & Clean Failover**:
    * **Immediate disqualification (0 retries)** for this session on: rate limit (`429`), quota/credit exhaustion (`quota exceeded`, `insufficient_quota`, `402`/billing), auth/permission failure (`401`/`403`), or unavailable/disconnected worker/model.
-   * **Transient errors** (timeout, hang, `502`/`503`/overloaded, JSON-RPC/transport drop): cancel stale session, retry up to **3 times** (with brief backoff), then disqualify for this session.
-   * On disqualification, immediately re-route any unfinished task to another working model in the current tier.
-6. **Post-Run Verification & Re-Delegation**:
-   * Audit `git status` and `git diff` to verify strict file-scope compliance, then run project build, typecheck, lint, and tests directly as orchestrator.
+   * **Transient errors** (timeout, unresolved hang, `502`/`503`/overloaded, JSON-RPC/transport drop): cancel stale session, retry up to **3 times** (with brief backoff), then disqualify for this session.
+   * **Clean Partial-State Recovery**: Before re-routing an unfinished task to another working model, inspect `git diff` on its assigned files—continue from partial edits only if clean, or revert broken half-edits (`git checkout -- <assigned-files>`) so the replacement worker starts clean.
+6. **Objective Post-Run Verification & Re-Delegation (No Silent No-Ops)**:
+   * Never trust a `"done"` message alone. Audit `git status` and `git diff --stat` / `git diff` to verify assigned files were actually modified/created with no out-of-scope edits or stray untracked/temp files, then run any required dependency installs plus project build, typecheck, lint, and tests directly as orchestrator.
    * If issues arise, send the failing output and exact fix targets back to a worker (stepping up reasoning effort per Section 4), then concisely report the transport, models/levels used, and final outcome.
 
 ## 7. Tier Escalation (Lazy Loading — Auto-Failover Without Pausing)
