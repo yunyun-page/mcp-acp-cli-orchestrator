@@ -46,7 +46,7 @@ Prioritize **explicitly free-tagged IDs (`:free`, `-free`, `(free)`, `free`, `$0
 
 ## 4. Parallel Execution, Guardrails, Supervision & Failover (All Tiers)
 
-1. **Parallel & Contract-First**: Dispatch independent scopes concurrently across MCP calls or ACP sessions (cap at **3–5 concurrent workers, 1–2 per model/provider** and queue extras to avoid free-tier `429` bursts) with strict file isolation. Fix shared contracts (paths, exports, types/API signatures) across prompts—or land shared types first.
+1. **Parallel & Contract-First**: Dispatch independent scopes concurrently across MCP calls or ACP sessions (spread **1 worker per distinct provider/model first**, at most **5 concurrent** total—assign a 2nd concurrent task to a provider only after all distinct working providers are busy, and queue extras to avoid free-tier `429` bursts) with strict file isolation. Fix shared contracts (paths, exports, types/API signatures) across prompts—or land shared types first.
 2. **Mandatory Worker Prompt Guardrails** (embed in every task with exact paths, constraints, Acceptance Criteria):
    * **One-shot only**: No dev servers or `--watch`; run tests one-shot (`CI=true`, `--run`).
    * **Timeouts & clean exit**: Add timeouts (`curl --max-time 15`, `AbortSignal.timeout`) and `-y`/`--yes` on downloads/external commands; leave zero background child processes.
